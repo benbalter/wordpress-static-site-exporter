@@ -11,6 +11,11 @@
       "description": "symfony/yaml 8 requires PHP 8.4, but the plugin supports PHP 8.2",
       "matchPackageNames": ["symfony/yaml"],
       "allowedVersions": "<8"
+    },
+    {
+      "description": "gh-aw lock files are compiled from the .md workflows, and the gh-aw-actions runtime must match the CLI that compiled them. Bumping the pins alone broke the release notes agent; update with `gh aw upgrade` and `gh aw compile` instead",
+      "matchFileNames": [".github/workflows/*.lock.yml"],
+      "enabled": false
     }
   ]
 }
