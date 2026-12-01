@@ -16,3 +16,9 @@ A version-bump pull request changes:
 - [`readme.txt`](readme.txt), regenerated with `script/build-readme` (it copies `Stable tag` from the `Version:` header)
 
 The deploy fails unless the tag, the `Version:` header, and both `Stable tag` lines all match.
+
+Pushing only a tag deploys but skips the release notes agent. Creating a GitHub Release for that existing tag afterwards runs the agent without deploying again, since [`deploy.yml`](.github/workflows/deploy.yml) runs only on tag pushes.
+
+## Agentic workflows
+
+[`issue-triage.md`](.github/workflows/issue-triage.md) and [`release-notes.md`](.github/workflows/release-notes.md) are [gh-aw](https://github.com/github/gh-aw) workflows. Their `.lock.yml` files are generated, so edit the `.md` and run `gh aw compile`; to update gh-aw, run `gh aw upgrade` and then `gh aw compile`. Renovate skips the lock files because the `gh-aw-actions` runtime has to match the CLI that compiled them: bumping the pins alone broke the release notes agent before 4.6.1.
