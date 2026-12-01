@@ -1374,6 +1374,15 @@ TS
 				continue;
 			}
 
+			// A symlink dropped into the export folder (for example by a hook on
+			// `jekyll_export`) resolves to its target. Skip anything that resolves
+			// outside the folder, so it can't pull an arbitrary server file into
+			// the download. DIRECTORY_SEPARATOR, not trailingslashit(), because
+			// realpath() returns backslashes on Windows.
+			if ( 0 !== strpos( $real_file, $source . DIRECTORY_SEPARATOR ) ) {
+				continue;
+			}
+
 			$local_name = substr( $real_file, strlen( $source ) + 1 );
 			if ( '' === $local_name ) {
 				continue;
