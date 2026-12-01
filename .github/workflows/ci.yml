@@ -189,6 +189,19 @@ jobs:
           fi
           echo "Committed vendor/ matches composer.lock."
 
+      # The check above can't see a package .gitignore leaves out, so a new
+      # runtime dependency missing from its allowlist would ship absent.
+      - name: Verify every runtime package is committed
+        run: |
+          missing=0
+          for package in $(jq -r '.packages[].name' composer.lock); do
+            if [ -z "$(git ls-files "vendor/$package")" ]; then
+              echo "::error::vendor/$package isn't committed. Re-include it in .gitignore and run 'script/vendor'."
+              missing=1
+            fi
+          done
+          exit $missing
+
   readme:
     name: Verify readme.txt is up to date
     runs-on: ubuntu-latest
