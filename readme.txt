@@ -4,7 +4,7 @@ Tags: jekyll, hugo, markdown, static site, export
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 4.6.0
+Stable tag: 4.6.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 GitHub Plugin URI: benbalter/wordpress-static-site-exporter
@@ -95,6 +95,18 @@ Yes. Each post is exported in full, including everything after a More tag (the "
 3. Each post is Markdown with YAML front matter: title, date, author, categories, tags, and its original URL.
 
 == Changelog ==
+
+= 4.6.1 =
+
+This release fixes exports failing on hosts that disable `set_time_limit()`, and marks the plugin as tested with WordPress 7.2.
+
+* Exports no longer stop with a fatal error on hosts that list `set_time_limit()` in PHP's `disable_functions`. On PHP 8 a disabled function doesn't exist at all, so the `@` meant to quiet it couldn't prevent the crash. The plugin now checks for the function first ([#526](https://github.com/benbalter/wordpress-static-site-exporter/pull/526))
+* Error messages shown when an export can't be zipped, sent, or saved can now be translated ([#525](https://github.com/benbalter/wordpress-static-site-exporter/pull/525))
+* A symlink in the export folder that points outside it, for example one added by another plugin on the `jekyll_export` hook, is no longer followed into the download ([#527](https://github.com/benbalter/wordpress-static-site-exporter/pull/527))
+* Updated `symfony/yaml` to 7.4.25, which hardens YAML parsing and may write some decimal numbers in front matter differently ([#514](https://github.com/benbalter/wordpress-static-site-exporter/pull/514))
+* Tested up to WordPress 7.2 ([#524](https://github.com/benbalter/wordpress-static-site-exporter/pull/524))
+
+Thanks to [@miyanialkesh7](https://github.com/miyanialkesh7) for #525, #526, and #527.
 
 = 4.6.0 =
 

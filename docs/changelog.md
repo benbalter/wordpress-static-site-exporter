@@ -1,5 +1,17 @@
 ## Changelog
 
+### 4.6.1
+
+This release fixes exports failing on hosts that disable `set_time_limit()`, and marks the plugin as tested with WordPress 7.2.
+
+* Exports no longer stop with a fatal error on hosts that list `set_time_limit()` in PHP's `disable_functions`. On PHP 8 a disabled function doesn't exist at all, so the `@` meant to quiet it couldn't prevent the crash. The plugin now checks for the function first ([#526](https://github.com/benbalter/wordpress-static-site-exporter/pull/526))
+* Error messages shown when an export can't be zipped, sent, or saved can now be translated ([#525](https://github.com/benbalter/wordpress-static-site-exporter/pull/525))
+* A symlink in the export folder that points outside it, for example one added by another plugin on the `jekyll_export` hook, is no longer followed into the download ([#527](https://github.com/benbalter/wordpress-static-site-exporter/pull/527))
+* Updated `symfony/yaml` to 7.4.25, which hardens YAML parsing and may write some decimal numbers in front matter differently ([#514](https://github.com/benbalter/wordpress-static-site-exporter/pull/514))
+* Tested up to WordPress 7.2 ([#524](https://github.com/benbalter/wordpress-static-site-exporter/pull/524))
+
+Thanks to [@miyanialkesh7](https://github.com/miyanialkesh7) for #525, #526, and #527.
+
 ### 4.6.0
 
 This release exports for Hugo, Astro, and Eleventy as well as Jekyll, and exports posts in full again. Review the note marked **Export change** before re-exporting a site you've exported before.
