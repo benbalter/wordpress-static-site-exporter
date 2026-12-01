@@ -951,6 +951,43 @@ class EdgeCasesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that the messages of exceptions shown to the admin are translatable.
+	 *
+	 * export() renders these through wp_die(), so a hardcoded English string
+	 * would never reach a language pack.
+	 */
+	function test_export_exception_messages_are_translatable() {
+		global $jekyll_export;
+
+		$translate = function ( $translation, $text, $domain ) {
+			return 'jekyll-exporter' === $domain ? '[translated] ' . $translation : $translation;
+		};
+		add_filter( 'gettext', $translate, 10, 3 );
+
+		$message = '';
+		try {
+			$jekyll_export->zip_folder( '/path/that/definitely/does/not/exist', $jekyll_export->dir . 'out.zip' );
+		} catch ( \RuntimeException $e ) {
+			$message = $e->getMessage();
+		}
+
+		file_put_contents( $jekyll_export->dir . 'content.txt', 'content' );
+
+		$write_message = '';
+		try {
+			$jekyll_export->zip_folder( $jekyll_export->dir, '/path/that/definitely/does/not/exist/out.zip' );
+		} catch ( \RuntimeException $e ) {
+			$write_message = $e->getMessage();
+		}
+
+		remove_filter( 'gettext', $translate, 10 );
+
+		$this->assertStringStartsWith( '[translated] ', $message, 'The missing source message should go through translation.' );
+		$this->assertStringContainsString( '/path/that/definitely/does/not/exist', $message, 'The path placeholder should still be filled in.' );
+		$this->assertStringStartsWith( '[translated] ', $write_message, 'The unwritable destination message should go through translation.' );
+	}
+
+	/**
 	 * Test that zip_folder() throws when the archive cannot be written.
 	 *
 	 * ZipArchive defers all writes to close(), so an unwritable destination
@@ -1127,6 +1164,31 @@ class EdgeCasesTest extends WP_UnitTestCase {
 		while ( ob_get_level() > $baseline ) {
 			ob_end_clean();
 		}
+	}
+
+	/**
+	 * Test that copy_recursive() skips an unreadable directory with no PHP
+	 * warning, now that scandir() is no longer silenced with `@`.
+	 */
+	function test_copy_recursive_skips_unreadable_directory() {
+		global $jekyll_export;
+
+		if ( function_exists( 'posix_geteuid' ) && 0 === posix_geteuid() ) {
+			$this->markTestSkipped( 'Root can read any directory, so it cannot be made unreadable.' );
+		}
+
+		$source = trailingslashit( get_temp_dir() ) . 'jekyll-unreadable-' . wp_generate_password( 8, false );
+		mkdir( $source );
+		chmod( $source, 0000 );
+
+		// PHPUnit turns a PHP warning into a failure, so reaching the assertion
+		// proves nothing was raised.
+		$result = $jekyll_export->copy_recursive( $source, $jekyll_export->dir . 'unreadable-test' );
+
+		chmod( $source, 0755 );
+		rmdir( $source );
+
+		$this->assertFalse( $result, 'An unreadable directory should be skipped.' );
 	}
 }
 

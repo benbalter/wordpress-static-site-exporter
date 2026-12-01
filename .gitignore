@@ -12,6 +12,14 @@ vendor/*
 vendor/league/*
 !vendor/league/html-to-markdown/
 !vendor/symfony/
+# Only the Symfony packages the plugin ships. Dev tools pull in others
+# (console, finder, polyfills…), and Renovate updates with dev dependencies
+# installed, so re-including all of vendor/symfony/ committed them. CI fails
+# if a runtime package in composer.lock is missing from this list.
+vendor/symfony/*
+!vendor/symfony/deprecation-contracts/
+!vendor/symfony/polyfill-ctype/
+!vendor/symfony/yaml/
 vendor/**/docs
 vendor/**/test
 vendor/**/tests
