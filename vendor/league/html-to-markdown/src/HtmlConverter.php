@@ -21,6 +21,8 @@ use League\HTMLToMarkdown\Converter\LinkConverter;
  */
 class HtmlConverter implements HtmlConverterInterface
 {
+    private const ENCODING_HINT = '<?xml encoding="UTF-8">';
+
     /** @var Environment */
     protected $environment;
 
@@ -166,10 +168,11 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         try {
-            // Hack to load utf-8 HTML (from http://bit.ly/pVDyCt)
-            $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+            // Without this, libxml decodes the input as Latin-1 (from http://bit.ly/pVDyCt)
+            $document->loadHTML(self::ENCODING_HINT . $html);
             $document->encoding = 'UTF-8';
 
+            $this->removeEncodingHint($document);
             $this->replaceMisplacedComments($document);
         } finally {
             if ($suppressErrors) {
@@ -179,6 +182,25 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return $document;
+    }
+
+    /**
+     * libxml 2.14+ parses HTML per HTML5, which turns the hint into a comment rather than a processing instruction
+     */
+    private function removeEncodingHint(\DOMDocument $document): void
+    {
+        foreach ($document->childNodes as $node) {
+            /** @psalm-suppress RedundantCondition */
+            \assert($node instanceof \DOMNode);
+            if (
+                ($node->nodeType === XML_PI_NODE && $node->nodeName === 'xml')
+                || ($node->nodeType === XML_COMMENT_NODE && $node->nodeValue === '?xml encoding="UTF-8"')
+            ) {
+                $document->removeChild($node);
+
+                return;
+            }
+        }
     }
 
     /**
@@ -228,14 +250,20 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function convertChildren(ElementInterface $element): void
     {
+        // A pre-converter can take one out of the document, such as by merging it into another
+        if (! $element->hasParent()) {
+            return;
+        }
+
         // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
         // except if the current node is a code tag, which needs to be converted by the CodeConverter.
         if ($element->isDescendantOf(['pre', 'code']) && $element->getTagName() !== 'code') {
             return;
         }
 
-        // Code kept as HTML takes the text of any code inside of it as it is
-        if ($element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
+        // Code kept as HTML takes the text of any code inside of it as it is.
+        // Anything else inside of code returned above, so only code itself can still be inside of code.
+        if ($element->getTagName() === 'code' && $element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             return;
         }
 
@@ -347,9 +375,10 @@ class HtmlConverter implements HtmlConverterInterface
 
     private function isRemoved(string $tag): bool
     {
-        $tagsToRemove = \explode(' ', Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? ''));
+        $tagsToRemove = Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? '');
 
-        return \in_array($tag, $tagsToRemove, true);
+        // No tag name is empty, and this is asked several times for every node
+        return $tagsToRemove !== '' && \in_array($tag, \explode(' ', $tagsToRemove), true);
     }
 
     /**
@@ -523,8 +552,6 @@ class HtmlConverter implements HtmlConverterInterface
             return false;
         }
 
-        $parent = $element->getParent();
-
         switch ($element->getTagName()) {
             case 'blockquote':
             case 'ol':
@@ -534,6 +561,8 @@ class HtmlConverter implements HtmlConverterInterface
                 // These get a blank line put before them
                 return true;
             case 'li':
+                $parent = $element->getParent();
+
                 return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true) && RawHtml::startsLine($element);
             case 'h1':
             case 'h2':
@@ -595,9 +624,13 @@ class HtmlConverter implements HtmlConverterInterface
             return ! $element->isDescendantOf('table');
         }
 
+        if ($tag !== 'li') {
+            return false;
+        }
+
         $parent = $element->getParent();
 
-        return $tag === 'li' && ($parent === null || ! \in_array($parent->getTagName(), ['ol', 'ul'], true));
+        return $parent === null || ! \in_array($parent->getTagName(), ['ol', 'ul'], true);
     }
 
     private function isTableRows(ElementInterface $element, ConverterInterface $converter): bool
@@ -646,7 +679,8 @@ class HtmlConverter implements HtmlConverterInterface
     protected function sanitize(string $markdown): string
     {
         $markdown = \html_entity_decode($markdown, ENT_QUOTES, 'UTF-8');
-        $markdown = \preg_replace('/<!DOCTYPE [^>]+>/', '', $markdown); // Strip doctype declaration
+        // Only the declaration itself, which comes first, as code could contain the same text once decoded
+        $markdown = \preg_replace('/^<!DOCTYPE [^>]+>/', '', $markdown);
         \assert($markdown !== null);
         $markdown = \trim($markdown); // Remove blank spaces at the beggining of the html
 
@@ -654,7 +688,7 @@ class HtmlConverter implements HtmlConverterInterface
          * Removing unwanted tags. Tags should be added to the array in the order they are expected.
          * XML, html and body opening tags should be in that order. Same case with closing tags
          */
-        $unwanted = ['<?xml encoding="UTF-8">', '<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
+        $unwanted = ['<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
 
         foreach ($unwanted as $tag) {
             if (\strpos($tag, '/') === false) {
@@ -663,8 +697,8 @@ class HtmlConverter implements HtmlConverterInterface
                     $markdown = \substr($markdown, \strlen($tag));
                 }
             } else {
-                // Closing tags
-                if (\strpos($markdown, $tag) === \strlen($markdown) - \strlen($tag)) {
+                // Closing tags, which code before them could also contain once decoded
+                if (\substr($markdown, -\strlen($tag)) === $tag) {
                     $markdown = \substr($markdown, 0, -\strlen($tag));
                 }
             }
