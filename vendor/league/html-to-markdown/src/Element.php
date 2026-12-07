@@ -112,6 +112,28 @@ class Element implements ElementInterface
         return $this->node->hasAttributes();
     }
 
+    /**
+     * @internal
+     */
+    public function appendElement(self $element): void
+    {
+        $this->node->appendChild($element->node);
+    }
+
+    /**
+     * Moves the children of the given element to the end of this one, and takes it out of the document
+     *
+     * @internal
+     */
+    public function absorb(self $element): void
+    {
+        while ($element->node->firstChild !== null) {
+            $this->node->appendChild($element->node->firstChild);
+        }
+
+        $element->detach();
+    }
+
     public function hasChildren(): bool
     {
         return $this->node->hasChildNodes();
@@ -197,6 +219,13 @@ class Element implements ElementInterface
         $markdownNode = $this->node->ownerDocument->createTextNode($markdown);
         $this->node->parentNode->insertBefore($markdownNode, $this->node);
 
+        $this->detach();
+    }
+
+    private function detach(): void
+    {
+        \assert($this->node->ownerDocument !== null);
+
         // Replacing or removing a child directly takes time proportional to how many siblings come before it,
         // on older versions of PHP, whereas the only child of a fragment is found straight away
         $fragment = $this->node->ownerDocument->createDocumentFragment();
@@ -210,6 +239,19 @@ class Element implements ElementInterface
         // for each node output, so the node is put in a document of its own
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, true));
+
+        return $document->C14N();
+    }
+
+    /**
+     * @internal
+     *
+     * Returns the same as getChildrenAsString() for anything other than an element, and an element without its children
+     */
+    public function getWithoutChildrenAsString(): string
+    {
+        $document = new \DOMDocument();
+        $document->appendChild($document->importNode($this->node, ! $this->node instanceof \DOMElement));
 
         return $document->C14N();
     }
