@@ -13,7 +13,7 @@
   }],
   "require-dev": {
     "phpunit/phpunit": "~9.6",
-    "wp-cli/wp-cli": "~2.4",
+    "wp-cli/wp-cli": "~3.0",
     "wp-coding-standards/wpcs": "^3.0",
     "php-coveralls/php-coveralls": "*",
     "yoast/phpunit-polyfills": "^4.0",
