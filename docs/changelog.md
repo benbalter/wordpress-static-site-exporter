@@ -6,7 +6,7 @@ This release fixes three security issues. Update if anyone other than you can wr
 
 * A password-protected post's excerpt is no longer written to the export, and its body stays out even on sites using Jetpack Markdown or when you've unlocked the post in your browser ([GHSA-5cqw-87fp-86h9](https://github.com/benbalter/wordpress-static-site-exporter/security/advisories/GHSA-5cqw-87fp-86h9))
 * A table cell with a `colspan` in the billions no longer makes the export run out of memory. Spans are capped at 1,000 columns, as browsers do ([GHSA-4748-93jj-5chq](https://github.com/benbalter/wordpress-static-site-exporter/security/advisories/GHSA-4748-93jj-5chq))
-* Jekyll exports escape Liquid in post content, so `{{` and `{%` written in a post print as written instead of running when Jekyll builds the site. Before, any author could use Liquid to put HTML on the built site that WordPress would have stripped. Other formats can turn this on with the new `escape_liquid` format setting ([GHSA-33x6-x73q-65pc](https://github.com/benbalter/wordpress-static-site-exporter/security/advisories/GHSA-33x6-x73q-65pc))
+* Jekyll exports escape Liquid in post content, so Liquid tags in a post (double curly braces, or a curly brace and percent sign) print as written instead of running when Jekyll builds the site. Before, any author could use Liquid to put HTML on the built site that WordPress would have stripped. Other formats can turn this on with the new `escape_liquid` format setting ([GHSA-33x6-x73q-65pc](https://github.com/benbalter/wordpress-static-site-exporter/security/advisories/GHSA-33x6-x73q-65pc))
 
 Thanks to Zachariah Mithani of AploSec for reporting all three.
 
