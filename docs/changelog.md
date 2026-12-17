@@ -1,5 +1,15 @@
 ## Changelog
 
+### 4.6.2
+
+This release fixes three security issues. Update if anyone other than you can write posts on your site.
+
+* A password-protected post's excerpt is no longer written to the export, and its body stays out even on sites using Jetpack Markdown or when you've unlocked the post in your browser
+* A table cell with a `colspan` in the billions no longer makes the export run out of memory. Spans are capped at 1,000 columns, as browsers do
+* Jekyll exports escape Liquid in post content, so `{{` and `{%` written in a post print as written instead of running when Jekyll builds the site. Before, any author could use Liquid to put HTML on the built site that WordPress would have stripped. Other formats can turn this on with the new `escape_liquid` format setting
+
+Thanks to Zachariah Mithani of AploSec for reporting all three.
+
 ### 4.6.1
 
 This release fixes exports failing on hosts that disable `set_time_limit()`, and marks the plugin as tested with WordPress 7.2.

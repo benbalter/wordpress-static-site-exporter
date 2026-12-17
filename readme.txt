@@ -4,7 +4,7 @@ Tags: jekyll, hugo, markdown, static site, export
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 4.6.1
+Stable tag: 4.6.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 GitHub Plugin URI: benbalter/wordpress-static-site-exporter
@@ -95,6 +95,16 @@ Yes. Each post is exported in full, including everything after a More tag (the "
 3. Each post is Markdown with YAML front matter: title, date, author, categories, tags, and its original URL.
 
 == Changelog ==
+
+= 4.6.2 =
+
+This release fixes three security issues. Update if anyone other than you can write posts on your site.
+
+* A password-protected post's excerpt is no longer written to the export, and its body stays out even on sites using Jetpack Markdown or when you've unlocked the post in your browser
+* A table cell with a `colspan` in the billions no longer makes the export run out of memory. Spans are capped at 1,000 columns, as browsers do
+* Jekyll exports escape Liquid in post content, so `{{` and `{%` written in a post print as written instead of running when Jekyll builds the site. Before, any author could use Liquid to put HTML on the built site that WordPress would have stripped. Other formats can turn this on with the new `escape_liquid` format setting
+
+Thanks to Zachariah Mithani of AploSec for reporting all three.
 
 = 4.6.1 =
 
