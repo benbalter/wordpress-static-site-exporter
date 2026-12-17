@@ -90,7 +90,7 @@ The export also includes what Eleventy needs to build it:
 
 ### Adding a format
 
-The `jekyll_export_formats` filter adds a format or changes a built-in one. Any setting a format leaves out takes Jekyll's value. `escape_liquid` stops a generator that renders Liquid in post bodies, like Jekyll, from running `{{` and `{%` in WordPress content; turn it off only for a generator that doesn't:
+The `jekyll_export_formats` filter adds a format or changes a built-in one. Any setting a format leaves out takes Jekyll's value. `escape_liquid` stops a generator that renders Liquid in post bodies, like Jekyll, from running Liquid tags in WordPress content; turn it off only for a generator that doesn't:
 
 ```php
 add_filter( 'jekyll_export_formats', function ( $formats ) {
