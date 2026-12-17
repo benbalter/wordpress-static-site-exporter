@@ -414,7 +414,8 @@ class Jekyll_Export {
 			'title'   => get_the_title( $post ),
 			'date'    => get_the_date( 'c', $post ),
 			'author'  => $user_cache[ $post->post_author ],
-			'excerpt' => $post->post_excerpt,
+			// WordPress hides a protected post's excerpt too, so the export does.
+			'excerpt' => '' !== $post->post_password ? '' : $post->post_excerpt,
 			'layout'  => get_post_type( $post ),
 			'guid'    => $post->guid,
 		);
@@ -635,6 +636,13 @@ class Jekyll_Export {
 	 */
 	public function convert_content( $post ) {
 
+		// Keep a password-protected post's body out of the export. Check the
+		// password itself, not post_password_required(), which is false when
+		// the person exporting has unlocked the post in their browser.
+		if ( '' !== $post->post_password ) {
+			return get_the_password_form( $post );
+		}
+
 		// check if jetpack markdown is available.
 		if ( class_exists( 'WPCom_Markdown' ) ) {
 			$wpcom_markdown_instance = WPCom_Markdown::get_instance();
@@ -696,6 +704,27 @@ class Jekyll_Export {
 	}
 
 	/**
+	 * Stop the static site generator from running post content as Liquid.
+	 *
+	 * Jekyll renders Liquid in a post's body before Markdown, so `{{ ... }}`
+	 * or `{% ... %}` written by any author would run at build time, and could
+	 * emit HTML that WordPress's kses filter had kept out. Each `{` that opens
+	 * a Liquid tag becomes a Liquid string literal, which prints it as written.
+	 * (Jekyll 4's `render_with_liquid: false` would be cleaner, but GitHub Pages
+	 * runs Jekyll 3.)
+	 *
+	 * @param string $content the converted post content.
+	 * @return string the content, safe to render as Liquid if the format needs it
+	 */
+	public function escape_liquid( $content ) {
+		if ( ! $this->get_format()->escape_liquid ) {
+			return $content;
+		}
+
+		return (string) preg_replace( '/\{(?=[{%])/', '{{ "{" }}', $content );
+	}
+
+	/**
 	 * Get a post's complete HTML content, for every page and past the More tag.
 	 *
 	 * Don't use get_the_content() here: given a post, it decides whether to show
@@ -709,12 +738,6 @@ class Jekyll_Export {
 	 * @return string the post's HTML content
 	 */
 	private function get_full_content( $post ) {
-		// Keep get_the_content()'s behavior for password-protected posts, so
-		// their bodies don't end up in a public static site.
-		if ( post_password_required( $post ) ) {
-			return get_the_password_form( $post );
-		}
-
 		// Normalize custom More text (<!--more Keep reading-->) to the bare tag
 		// static site generators look for. The Markdown converter keeps it and
 		// drops other comments, including <!--nextpage--> and block delimiters.
@@ -779,7 +802,7 @@ class Jekyll_Export {
 				$output  = "---\n";
 				$output .= Yaml::dump( $meta );
 				$output .= "---\n\n";
-				$output .= $this->convert_content( $post );
+				$output .= $this->escape_liquid( $this->convert_content( $post ) );
 				$this->write( $output, $post );
 			}
 

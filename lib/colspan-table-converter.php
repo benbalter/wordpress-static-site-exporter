@@ -72,7 +72,8 @@ class ColspanTableConverter extends TableConverter {
 
 			// Check for colspan attribute.
 			$colspan_attr = $element->getAttribute( 'colspan' );
-			$colspan      = $colspan_attr ? intval( $colspan_attr ) : 1;
+			// Clamp to 1–1000, as browsers do, so a huge colspan can't exhaust memory.
+			$colspan = max( 1, min( 1000, $colspan_attr ? intval( $colspan_attr ) : 1 ) );
 
 			// Add alignment entries for all columns spanned by this cell.
 			if ( null !== $column_alignments ) {

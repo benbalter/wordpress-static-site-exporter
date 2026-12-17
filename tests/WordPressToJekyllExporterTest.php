@@ -1986,4 +1986,84 @@ class WordPressToJekyllExporterTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Secret intro.', $content );
 		$this->assertStringNotContainsString( 'Secret rest.', $content );
 	}
+
+	/**
+	 * Test that a password-protected post's excerpt isn't written to the export.
+	 */
+	function test_convert_meta_password_protected_post_omits_excerpt() {
+		global $jekyll_export;
+
+		$post_id = wp_insert_post(
+			array(
+				'post_title'    => 'Protected excerpt',
+				'post_content'  => '<p>Secret body.</p>',
+				'post_excerpt'  => 'Secret excerpt.',
+				'post_password' => 'hunter2',
+				'post_status'   => 'publish',
+				'post_author'   => self::$author_id,
+			)
+		);
+
+		$meta = $jekyll_export->convert_meta( get_post( $post_id ) );
+		$this->assertSame( '', $meta['excerpt'] );
+	}
+
+	/**
+	 * Test that a protected post's body stays out of the export even when the
+	 * person exporting has unlocked the post in their browser.
+	 */
+	function test_convert_content_password_protected_post_unlocked_by_cookie() {
+		require_once ABSPATH . WPINC . '/class-phpass.php';
+		$hasher                                  = new PasswordHash( 8, true );
+		$_COOKIE[ 'wp-postpass_' . COOKIEHASH ] = $hasher->HashPassword( 'hunter2' );
+
+		try {
+			$post_id = wp_insert_post(
+				array(
+					'post_title'    => 'Unlocked',
+					'post_content'  => '<p>Secret body.</p>',
+					'post_password' => 'hunter2',
+					'post_status'   => 'publish',
+					'post_author'   => self::$author_id,
+				)
+			);
+			$this->assertFalse( post_password_required( $post_id ), 'The cookie should unlock the post' );
+
+			global $jekyll_export;
+			$this->assertStringNotContainsString( 'Secret body.', $jekyll_export->convert_content( get_post( $post_id ) ) );
+		} finally {
+			unset( $_COOKIE[ 'wp-postpass_' . COOKIEHASH ] );
+		}
+	}
+
+	/**
+	 * Test that a huge colspan is clamped instead of exhausting memory.
+	 */
+	function test_convert_content_table_with_huge_colspan() {
+		$content = $this->convert_post_content( '<table><tr><th>a</th></tr><tr><td colspan="2000000000">x</td></tr></table>' );
+
+		$this->assertStringContainsString( '| x |', $content );
+		$this->assertSame( 999, substr_count( $content, '|  ' ) );
+	}
+
+	/**
+	 * Test that Liquid in post content is escaped for Jekyll, so it prints as
+	 * written instead of running at build time.
+	 */
+	function test_escape_liquid() {
+		global $jekyll_export;
+
+		$jekyll_export->set_format( 'jekyll' );
+		$this->assertSame(
+			'{{ "{" }}{ site.url }} {{ "{" }}% include x %} { a } }}',
+			$jekyll_export->escape_liquid( '{{ site.url }} {% include x %} { a } }}' )
+		);
+
+		$jekyll_export->set_format( 'hugo' );
+		try {
+			$this->assertSame( '{{ site.url }}', $jekyll_export->escape_liquid( '{{ site.url }}' ) );
+		} finally {
+			$jekyll_export->set_format( 'jekyll' );
+		}
+	}
 }

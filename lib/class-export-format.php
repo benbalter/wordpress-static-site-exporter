@@ -125,6 +125,14 @@ class Jekyll_Export_Format {
 	public $config;
 
 	/**
+	 * Whether the generator renders Liquid in post bodies, so `{{` and `{%`
+	 * in WordPress content have to be escaped.
+	 *
+	 * @var bool
+	 */
+	public $escape_liquid;
+
+	/**
 	 * Build a format from a profile array, as returned by profiles().
 	 *
 	 * Keys the profile leaves out take Jekyll's values.
@@ -149,6 +157,7 @@ class Jekyll_Export_Format {
 		$this->layout             = (bool) $profile['layout'];
 		$this->uploads_dir        = (string) $profile['uploads_dir'];
 		$this->config             = (string) $profile['config'];
+		$this->escape_liquid      = (bool) $profile['escape_liquid'];
 	}
 
 	/**
@@ -171,6 +180,7 @@ class Jekyll_Export_Format {
 				'layout'             => true,
 				'uploads_dir'        => '',
 				'config'             => 'jekyll',
+				'escape_liquid'      => true,
 			),
 			'hugo'     => array(
 				'label'              => 'Hugo',
@@ -188,6 +198,7 @@ class Jekyll_Export_Format {
 				'layout'             => false,
 				'uploads_dir'        => 'static/',
 				'config'             => 'hugo',
+				'escape_liquid'      => false,
 			),
 			'astro'    => array(
 				'label'              => 'Astro',
@@ -203,6 +214,7 @@ class Jekyll_Export_Format {
 				'layout'             => false,
 				'uploads_dir'        => 'public/',
 				'config'             => 'astro',
+				'escape_liquid'      => false,
 			),
 			'eleventy' => array(
 				'label'              => 'Eleventy',
@@ -221,6 +233,7 @@ class Jekyll_Export_Format {
 				'layout'             => true,
 				'uploads_dir'        => '',
 				'config'             => 'eleventy',
+				'escape_liquid'      => false,
 			),
 		);
 	}
