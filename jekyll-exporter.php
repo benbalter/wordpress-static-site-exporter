@@ -1321,9 +1321,11 @@ TS
 		// drafts with the same title). put_contents() would silently keep only
 		// the last one, so give later ones the post ID instead. Tracked per
 		// export directory, so rewriting the same post still overwrites it.
-		$claimed = isset( $this->written_files[ $this->dir ][ $filename ] ) ? $this->written_files[ $this->dir ][ $filename ] : null;
-		if ( null !== $claimed && $claimed !== $post->ID ) {
-			$filename = substr( $filename, 0, -3 ) . '-' . $post->ID . '.md';
+		$stem = substr( $filename, 0, -3 ) . '-' . $post->ID;
+		$try  = 1;
+		while ( isset( $this->written_files[ $this->dir ][ $filename ] ) && $this->written_files[ $this->dir ][ $filename ] !== $post->ID ) {
+			$filename = $stem . ( 1 === $try ? '' : '-' . $try ) . '.md';
+			++$try;
 		}
 		$this->written_files[ $this->dir ][ $filename ] = $post->ID;
 
