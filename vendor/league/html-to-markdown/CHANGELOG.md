@@ -4,6 +4,41 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.7] - 2026-12-21
+
+### Security
+
+- Fixed the output for level 1 and 2 headings nested inside of each other doubling in size with each level, which could use up all available memory (GHSA-92qr-wh4p-255f). The underlines of these headings are now at most 80 characters long, which also applies to any others with longer text.
+- Fixed parts of a document being output without being converted or escaped, which let HTML in them through, even with `strip_tags` or `remove_nodes` (GHSA-92fw-w3jq-f32r). This affected anything after `</html>`, code in a second `<body>`, processing instructions such as `<?x ... ?>`, entities in the doctype, comments in a document without a body, and with `strip_tags`, the contents of `<style>`, `<script>` and other tags whose contents aren't parsed as HTML. Anything after `</body>` or `</html>` is now converted as part of the body, processing instructions are left out unless they're inside of `<pre>` or `<code>`, and the contents of those tags are escaped like any other text when they're stripped.
+- Fixed a processing instruction named after bold or italic text next to such text, such as `<?b x><b>y</b>`, causing an infinite loop, since 5.2.4 with libxml older than 2.14 (GHSA-cm5w-67w7-gjjf)
+- Fixed `~~~` in text starting a code block, which could then be ended by the contents of a later `<pre>`, letting the rest of them through as HTML (GHSA-rp97-j6m3-6p48). Such text is now output as `&#126;&#126;&#126;`.
+- Fixed the contents of `<pre>` and `<code>` in some list items being able to become live HTML (GHSA-qwh3-w46j-mj7q). This affected ordered lists inside of a list item which follow text and don't start with a non-empty item numbered 1, and items after text or HTML directly inside of the list. Both now have a blank line before them, without which they weren't recognized as list items.
+- Fixed the time taken to convert certain documents growing out of proportion to their size (GHSA-gqwm-x323-c48j). This affected empty lists at many levels of nesting or after a large sibling, empty paragraphs and other blocks at many levels of nesting when `strip_tags` is used, and many code spans or comments inside of elements which are left out, such as with `remove_nodes`.
+- Fixed documents with many lines inside of deeply nested blockquotes or lists taking a very long time to convert, and using up all available memory (GHSA-w6j5-gmf8-8crp). Only the first 32 levels of blockquotes and list items, counted together, are now output as such. The contents of any further ones are kept, as separate blocks inside of the last of those levels. Inside of links, headings and other inline text, they also keep the marker on their first line.
+
+### Fixed
+
+- Fixed list items after a comment being indented, which could nest them inside of the item before it
+- Fixed bold and italic text which starts or ends with punctuation right next to other text, such as `<strong>Note:</strong>text`, where `**Note:**text` wouldn't be recognized and the asterisks would be shown. Such text is now kept as HTML, unless `strip_tags` is used. The same goes for underscores inside of a word (#305)
+- Fixed text at the start of a level 1 or 2 heading not being escaped where it looks like a list marker or thematic break, such as `<h2>1. Introduction</h2>`, which made a list item with a horizontal rule after it instead of the heading (#310)
+
+## [5.2.6] - 2026-12-17
+
+### Fixed
+
+- Fixed text at the start of a list item or blockquote not being escaped where it looks like a list marker, thematic break or code fence, such as `<li>1986. A great year</li>`, which made a nested list that starts at 1986 (#306)
+- Fixed consecutive line breaks inside of bold or italic text making a blank line, which ended the paragraph and broke the formatting, such as `<b>Hello<br><br>World</b>`. They're now kept as HTML, giving `**Hello<br><br>World**` (#217, #302)
+- Fixed a newline straight after inline content being dropped instead of separating the words around it, such as `<a href="/u">hello</a>\nworld` becoming `[hello](/u)world`, or `<strong>one</strong>\n<strong>two</strong>` becoming `**one****two**` (#309)
+
+## [5.2.5] - 2026-12-16
+
+### Fixed
+
+- Fixed emphasis around content that is just `0`, such as `<em>0</em>`, being left out (#304)
+- Fixed two blank lines being output before a nested list which follows a paragraph in a list item, such as `<li><p>Item</p><ul><li>Nested</li></ul></li>` (#241, #303)
+- Fixed the language of a code block being taken from any class containing `language-`, such as `no-language-detection`, rather than from the class starting with it (#307)
+- Fixed a run of `#` at the end of an ATX heading, such as in `<h3>C #</h3>`, being taken as its closing sequence and left out (#299)
+
 ## [5.2.4] - 2026-12-05
 
 ### Changed
@@ -432,7 +467,10 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...master
+[5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
+[5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
+[5.2.5]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...5.2.5
 [5.2.4]: https://github.com/thephpleague/html-to-markdown/compare/5.2.3...5.2.4
 [5.2.3]: https://github.com/thephpleague/html-to-markdown/compare/5.2.2...5.2.3
 [5.2.2]: https://github.com/thephpleague/html-to-markdown/compare/5.2.1...5.2.2

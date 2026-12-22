@@ -53,6 +53,24 @@ class HtmlConverter implements HtmlConverterInterface
     private $isInsideInlineMarkdown = false;
 
     /**
+     * Whether a block-level element has been output inside of the parent of the element being converted, at any depth
+     *
+     * @var bool
+     */
+    private $hasOutputBlock = false;
+
+    /**
+     * Whether anything other than list items has been output directly inside of the parent of the element being
+     * converted, without a blank line after it
+     *
+     * A list item after it can be a part of the same paragraph or HTML block, even at the start of a line, so it gets
+     * a blank line before it.
+     *
+     * @var bool
+     */
+    private $followsOtherListContent = false;
+
+    /**
      * Constructor
      *
      * @param Environment|array<string, mixed> $options Environment object or configuration options
@@ -130,10 +148,15 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $hadOutputBlock          = $this->hasOutputBlock;
+        $followedOtherContent    = $this->followsOtherListContent;
+        $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
 
-        $this->isAfterRawHtml         = false;
-        $this->isInsideCleanTable     = false;
-        $this->isInsideInlineMarkdown = false;
+        $this->isAfterRawHtml          = false;
+        $this->isInsideCleanTable      = false;
+        $this->isInsideInlineMarkdown  = false;
+        $this->followsOtherListContent = false;
+        $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -143,7 +166,10 @@ class HtmlConverter implements HtmlConverterInterface
         try {
             $this->convertChildren($rootElement);
         } finally {
-            $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
+            $this->isInsideInlineMarkdown  = $wasInsideInlineMarkdown;
+            $this->hasOutputBlock          = $hadOutputBlock;
+            $this->followsOtherListContent = $followedOtherContent;
+            $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -173,6 +199,9 @@ class HtmlConverter implements HtmlConverterInterface
             $document->encoding = 'UTF-8';
 
             $this->removeEncodingHint($document);
+            $this->removeDoctype($document);
+            $this->removeProcessingInstructions($document);
+            $this->moveContentIntoBody($document);
             $this->replaceMisplacedComments($document);
         } finally {
             if ($suppressErrors) {
@@ -204,17 +233,120 @@ class HtmlConverter implements HtmlConverterInterface
     }
 
     /**
-     * Finds any comment nodes outside <html> element and moves them into <body>.
+     * This can't be left until the output is a string, as entities in its identifiers have been decoded by then
+     */
+    private function removeDoctype(\DOMDocument $document): void
+    {
+        /** @psalm-suppress RedundantCondition */
+        if ($document->doctype !== null) {
+            $document->removeChild($document->doctype);
+        }
+    }
+
+    /**
+     * Their text isn't escaped, and their names could match any converter. libxml 2.14+ parses them as comments instead.
      *
-     * The same goes for processing instructions, which would otherwise be output before the root elements.
+     * Those inside of code are kept, such as an unescaped `<?php`, since everything there is output as code.
+     */
+    private function removeProcessingInstructions(\DOMDocument $document): void
+    {
+        $node = $document->firstChild;
+        while ($node !== null) {
+            if ($node->firstChild !== null && ! \in_array($node->nodeName, ['pre', 'code'], true)) {
+                $node = $node->firstChild;
+                continue;
+            }
+
+            $next = $node;
+            while ($next !== null && $next->nextSibling === null) {
+                $next = $next->parentNode;
+            }
+
+            $next = $next === null ? null : $next->nextSibling;
+
+            if ($node->nodeType === XML_PI_NODE) {
+                $this->detach($node);
+            }
+
+            $node = $next;
+        }
+    }
+
+    /**
+     * Anything after </body> or </html> is parsed outside of the first body, or into another root element. Only the first
+     * root is converted, and only its body can be left out of the output, so all of it is moved to the end of the body,
+     * as browsers do.
+     */
+    private function moveContentIntoBody(\DOMDocument $document): void
+    {
+        $roots = [];
+        foreach ($document->childNodes as $node) {
+            if ($node instanceof \DOMElement) {
+                $roots[] = $node;
+            }
+        }
+
+        $body = null;
+        foreach ($roots as $i => $root) {
+            $child = $root->firstChild;
+            while ($child !== null) {
+                $next = $child->nextSibling;
+                if ($body !== null) {
+                    $this->moveInto($body, $child);
+                } elseif ($child->nodeName === 'body') {
+                    $body = $child;
+                    if ($i > 0) {
+                        $roots[0]->appendChild($body);
+                    }
+                } elseif ($i > 0) {
+                    $this->moveInto($roots[0], $child);
+                }
+
+                $child = $next;
+            }
+
+            if ($i > 0) {
+                $this->detach($root);
+            }
+        }
+    }
+
+    private function moveInto(\DOMNode $parent, \DOMNode $node): void
+    {
+        if ($node->nodeName !== 'head' && $node->nodeName !== 'body') {
+            $parent->appendChild($node);
+
+            return;
+        }
+
+        while ($node->firstChild !== null) {
+            $parent->appendChild($node->firstChild);
+        }
+
+        $this->detach($node);
+    }
+
+    /**
+     * Removing a node directly takes time proportional to how many siblings come before it, on older versions of PHP
+     */
+    private function detach(\DOMNode $node): void
+    {
+        \assert($node->ownerDocument !== null);
+        $node->ownerDocument->createDocumentFragment()->appendChild($node);
+    }
+
+    /**
+     * Finds any comment nodes outside <html> element and moves them into <body>, or <head> if that's all there is.
      *
      * @see https://github.com/thephpleague/html-to-markdown/issues/212
      * @see https://3v4l.org/7bC33
      */
     private function replaceMisplacedComments(\DOMDocument $document): void
     {
-        $body = $document->getElementsByTagName('body')->item(0);
-        if ($body === null) {
+        $parent = $document->getElementsByTagName('body')->item(0)
+            ?? $document->getElementsByTagName('head')->item(0)
+            ?? $document->getElementsByTagName('html')->item(0);
+        if ($parent === null) {
             return;
         }
 
@@ -225,17 +357,17 @@ class HtmlConverter implements HtmlConverterInterface
             // DOMNodeList and infers mixed here.
             /** @psalm-suppress RedundantCondition */
             \assert($node instanceof \DOMNode);
-            if ($node->nodeType === XML_COMMENT_NODE || ($node->nodeType === XML_PI_NODE && $node->nodeName !== 'xml')) {
+            if ($node->nodeType === XML_COMMENT_NODE) {
                 $misplaced[] = $node;
             }
         }
 
-        $firstChild = $body->firstChild;
+        $firstChild = $parent->firstChild;
         foreach ($misplaced as $node) {
             if ($firstChild === null) {
-                $body->appendChild($node);
+                $parent->appendChild($node);
             } else {
-                $body->insertBefore($node, $firstChild);
+                $parent->insertBefore($node, $firstChild);
             }
         }
     }
@@ -286,15 +418,21 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = false;
         }
 
+        $startsInRawHtml = $this->isAfterRawHtml;
+
         $isCleanTable = $tag === 'table' && $this->isCleanTable($element, $converter);
         if ($isCleanTable) {
             $this->isInsideCleanTable = true;
         }
 
         // If the node has children, convert those to Markdown first
-        $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
+        $hadOutputBlock                = $this->hasOutputBlock;
+        $followsOtherListContent       = $this->followsOtherListContent;
+        $this->hasOutputBlock          = false;
+        $this->followsOtherListContent = false;
         if ($element->hasChildren()) {
-            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true);
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
             foreach ($element->getChildren() as $child) {
                 $this->convertChildren($child);
             }
@@ -302,9 +440,16 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
         }
 
+        $this->followsOtherListContent = $followsOtherListContent;
+
         if ($isCleanTable) {
             $this->isInsideCleanTable = false;
         }
+
+        $containsBlock = $this->hasOutputBlock;
+
+        // Escaping would break a block's own Markdown, and would show where Markdown isn't parsed
+        $isLeftAsItIs = $containsBlock || $startsInRawHtml;
 
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
@@ -312,12 +457,22 @@ class HtmlConverter implements HtmlConverterInterface
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            if ($isLeftAsItIs) {
+                $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
+            }
+
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+                if ($isLeftAsItIs) {
+                    $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
+                }
             }
         }
+
+        // Text is by far the most common node, so it's ruled out before the tag is looked up
+        $this->hasOutputBlock = $hadOutputBlock || ($markdown !== '' && ($containsBlock || ($tag[0] !== '#' && RawHtml::isBlockTag($tag))));
 
         if ($startsHtmlBlock) {
             // Its closing tag can start one too
@@ -334,6 +489,17 @@ class HtmlConverter implements HtmlConverterInterface
         if ($this->isRemoved($tag)) {
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
+
+        // After a paragraph, only a number of 1 with something after it can start a list
+        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. \S~', $markdown) !== 1) {
+            $leadingBlankLine = $this->getMissingBlankLine($element);
+            if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
+                // The first item of a nested list already ends the line before it
+                $leadingBlankLine = \substr($leadingBlankLine, 1);
+            }
+        }
+
+        $this->followsOtherListContent = $this->isFollowedAsOtherListContent($element, $converter, $markdown);
 
         if ($markdown !== '') {
             $markdown = $leadingBlankLine . $markdown;
@@ -500,10 +666,21 @@ class HtmlConverter implements HtmlConverterInterface
 
         // sanitize() removes these from the start of the output when they have no attributes
         if ($tag === 'html' || $tag === 'body') {
-            return ! $element instanceof Element || $element->hasAttributes();
+            return ! $element instanceof Element || $element->hasAttributes() || ! $this->isRootOrItsBody($element);
         }
 
         return true;
+    }
+
+    private function isRootOrItsBody(Element $element): bool
+    {
+        $parent = $element->getParent();
+        if ($parent === null || $element->getTagName() === 'html') {
+            return $parent !== null && $parent->getTagName() === '#document';
+        }
+
+        // After anything other than a tag, such as </head>, the body's own tag could be at the start of a line
+        return $parent->getTagName() === 'html' && \in_array((string) \substr(PrecedingMarkdown::getEndOfSiblings($element), -1), ['', '>'], true);
     }
 
     /**
@@ -563,7 +740,7 @@ class HtmlConverter implements HtmlConverterInterface
             case 'li':
                 $parent = $element->getParent();
 
-                return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true) && RawHtml::startsLine($element);
+                return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true) && ($this->followsOtherListContent || RawHtml::startsLine($element));
             case 'h1':
             case 'h2':
             case 'h3':
@@ -592,7 +769,7 @@ class HtmlConverter implements HtmlConverterInterface
             return '';
         }
 
-        if (! $isParagraphLike && ! \in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], true) && ! $this->isOutsideOfItsContainer($element, $converter)) {
+        if (! $isParagraphLike && ! \in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], true) && ! ($tag === 'li' && $this->followsOtherListContent) && ! $this->isOutsideOfItsContainer($element, $converter)) {
             return '';
         }
 
@@ -602,12 +779,38 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A list inside of another is already put on a line of its own, which is enough to continue the outer one
         $parent   = $element->getParent();
-        $isNested = $parent !== null && ($parent->getTagName() === 'li' || (\in_array($parent->getTagName(), ['ol', 'ul'], true) && RawHtml::startsLine($element)));
+        $isNested = $parent !== null && ($parent->getTagName() === 'li' || (\in_array($parent->getTagName(), ['ol', 'ul'], true) && ! $this->followsOtherListContent && RawHtml::startsLine($element)));
         if (! $this->isAfterRawHtml && \in_array($tag, ['ol', 'ul', 'li', 'tr'], true) && $isNested) {
             return '';
         }
 
+        return $this->getMissingBlankLine($element);
+    }
+
+    private function getMissingBlankLine(ElementInterface $element): string
+    {
+        if ($this->followsBlankLine($element)) {
+            return '';
+        }
+
         return \substr(PrecedingMarkdown::getEndOfSiblings($element), -1) === "\n" ? "\n" : "\n\n";
+    }
+
+    /**
+     * Whether what comes after the element in its parent follows something other than list items without a blank line
+     */
+    private function isFollowedAsOtherListContent(ElementInterface $element, ConverterInterface $converter, string $markdown): bool
+    {
+        // A comment ends its own HTML block, so it only matters to what's on the same line
+        if (\trim($markdown) === '' || $element->getTagName() === '#comment') {
+            return $this->followsOtherListContent;
+        }
+
+        if ($element->getTagName() === 'li' && ! $converter instanceof DefaultConverter) {
+            return false;
+        }
+
+        return ! $this->endsOnBlankLine($element, $converter, $markdown);
     }
 
     /**
@@ -644,9 +847,10 @@ class HtmlConverter implements HtmlConverterInterface
 
     private function followsBlankLine(ElementInterface $element): bool
     {
-        $node = $element;
+        $siblings = 0;
+        $node     = $element;
         while (true) {
-            $end = PrecedingMarkdown::getEndOfSiblings($node);
+            $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
             if ($end !== '') {
                 return $end === "\n\n";
             }
@@ -679,9 +883,6 @@ class HtmlConverter implements HtmlConverterInterface
     protected function sanitize(string $markdown): string
     {
         $markdown = \html_entity_decode($markdown, ENT_QUOTES, 'UTF-8');
-        // Only the declaration itself, which comes first, as code could contain the same text once decoded
-        $markdown = \preg_replace('/^<!DOCTYPE [^>]+>/', '', $markdown);
-        \assert($markdown !== null);
         $markdown = \trim($markdown); // Remove blank spaces at the beggining of the html
 
         /*

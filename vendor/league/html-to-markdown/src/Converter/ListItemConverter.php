@@ -8,7 +8,9 @@ use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\NestingLimit;
 use League\HTMLToMarkdown\NoBreakSpaces;
+use League\HTMLToMarkdown\PrecedingMarkdown;
 
 class ListItemConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -32,12 +34,23 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
         $level = $element->getListItemLevel();
 
         // A leading no-break space is kept, as whatever follows it wasn't escaped as being at the start of the line
-        $value = \trim(\implode("\n" . '    ', \explode("\n", \ltrim(NoBreakSpaces::rtrim($element->getValue())))));
+        $value = \ltrim(NoBreakSpaces::rtrim($element->getValue()));
 
-        // If list item is the first in a nested list, add a newline before it
+        $isIndented = ! NestingLimit::isExceeded($element);
+        if (! $isIndented && ! NestingLimit::needsMarker($element)) {
+            return NestingLimit::unwrap($element, $value);
+        }
+
+        $value = \trim($isIndented ? \str_replace("\n", "\n    ", $value) : $value);
+
+        // If list item is the first in a nested list, add a newline before it,
+        // unless what comes before the list (such as a paragraph) already ends in a blank line
         $prefix = '';
         if ($level > 0 && $element->getSiblingPosition() === 1) {
-            $prefix = "\n";
+            $list = $element->getParent();
+            if ($list === null || ! PrecedingMarkdown::endsInBlankLine($list)) {
+                $prefix = "\n";
+            }
         }
 
         if ($listType === 'ul') {
@@ -67,7 +80,7 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
 
         // The lines after the first only belong to the item when indented as far as the end of its marker
         $marker = $number . '. ';
-        if (\strlen($marker) > 4) {
+        if ($isIndented && \strlen($marker) > 4) {
             $value = \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
         }
 
