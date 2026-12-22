@@ -12,7 +12,7 @@ The easiest way to perform selective exports is via WP-CLI commands.
 
 ### Export by Category
 
-To export posts from a single category, use the category slug:
+Use the category slug, even when it is numeric. For example, `--category=0` selects the slug '0'.
 
 ```bash
 wp jekyll-export --category=technology > technology-export.zip

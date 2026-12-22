@@ -359,13 +359,31 @@ class Jekyll_Export {
 		// Use AND logic between taxonomies, OR logic within taxonomy.
 		$tax_query = array( 'relation' => 'AND' );
 		foreach ( (array) $taxonomy_filters as $taxonomy => $terms ) {
-			if ( empty( $terms ) ) {
+			if ( empty( $terms ) && '0' !== $terms ) {
 				continue;
+			}
+
+			$field = 'slug';
+			// WP_Tax_Query drops the slug '0' when transforming slugs to IDs.
+			// Resolve the whole list together to retain OR within this taxonomy.
+			if ( in_array( '0', (array) $terms, true ) ) {
+				$terms = get_terms(
+					array(
+						'taxonomy'   => $taxonomy,
+						'slug'       => (array) $terms,
+						'fields'     => 'tt_ids',
+						'hide_empty' => false,
+					)
+				);
+				if ( is_wp_error( $terms ) ) {
+					return array();
+				}
+				$field = 'term_taxonomy_id';
 			}
 
 			$tax_query[] = array(
 				'taxonomy'         => $taxonomy,
-				'field'            => 'slug',
+				'field'            => $field,
 				'terms'            => (array) $terms,
 				'include_children' => false,
 			);

@@ -1174,6 +1174,29 @@ class WordPressToJekyllExporterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A zero slug must neither broaden the export nor disappear from a list.
+	 */
+	function test_filter_posts_by_zero_slug() {
+		global $jekyll_export;
+
+		$term = wp_insert_term( '0', 'post_tag' );
+		$post = wp_insert_post( array( 'post_title' => 'Tagged zero', 'post_status' => 'publish' ) );
+		wp_set_post_terms( $post, array( $term['term_id'] ), 'post_tag' );
+
+		foreach ( array( '0', array( '0' ), array( '0', 'missing-tag' ) ) as $slugs ) {
+			$filter = function() use ( $slugs ) {
+				return array( 'post_tag' => $slugs );
+			};
+			add_filter( 'jekyll_export_taxonomy_filters', $filter );
+			try {
+				$this->assertSame( array( $post ), $jekyll_export->get_posts() );
+			} finally {
+				remove_filter( 'jekyll_export_taxonomy_filters', $filter );
+			}
+		}
+	}
+
+	/**
 	 * Test that it filters posts by category
 	 */
 	function test_filter_posts_by_category() {
