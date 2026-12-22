@@ -96,14 +96,14 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			// Set up taxonomy filters based on CLI arguments.
 			$taxonomy_filters = array();
 
-			if ( ! empty( $assoc_args['category'] ) ) {
+			if ( isset( $assoc_args['category'] ) ) {
 				$categories = wp_parse_list( $assoc_args['category'] );
 				if ( ! empty( $categories ) ) {
 					$taxonomy_filters['category'] = $categories;
 				}
 			}
 
-			if ( ! empty( $assoc_args['tag'] ) ) {
+			if ( isset( $assoc_args['tag'] ) ) {
 				$tags = wp_parse_list( $assoc_args['tag'] );
 				if ( ! empty( $tags ) ) {
 					$taxonomy_filters['post_tag'] = $tags;
