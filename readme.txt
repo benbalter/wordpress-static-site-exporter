@@ -80,6 +80,8 @@ Each post's front matter includes its WordPress URL (`permalink`, or `url` for H
 
 Yes, into `_drafts/` for Jekyll. Hugo, Astro, and Eleventy keep drafts next to your posts, marked `draft: true`. To leave them out, use `wp jekyll-export --post_status=publish`.
 
+If two drafts map to the same filename, the exporter appends the WordPress post ID. If that name is also taken, it adds a number starting at `-2` to keep both files.
+
 = Does it export custom post types and custom fields? =
 
 Custom fields are exported as front matter. Custom post types need one filter to include them, and the export then declares each one as a Jekyll collection. See [Custom post types](https://github.com/benbalter/wordpress-static-site-exporter/blob/main/docs/custom-post-types.md) and [Custom fields](https://github.com/benbalter/wordpress-static-site-exporter/blob/main/docs/custom-fields.md).
