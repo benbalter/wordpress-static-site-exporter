@@ -919,6 +919,34 @@ class WordPressToJekyllExporterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A draft title can already occupy the ID-based fallback filename.
+	 */
+	function test_write_draft_collision_with_existing_id_suffix() {
+		global $jekyll_export;
+
+		$args = array(
+			'post_title'  => 'Release',
+			'post_status' => 'draft',
+			'post_author' => self::$author_id,
+		);
+		$first  = wp_insert_post( $args );
+		$second = wp_insert_post( $args );
+
+		$args['post_title'] = 'Release ' . $second;
+		$reserved           = wp_insert_post( $args );
+
+		$jekyll_export->write( 'first', get_post( $first ) );
+		$jekyll_export->write( 'reserved', get_post( $reserved ) );
+		$jekyll_export->write( 'second', get_post( $second ) );
+		$jekyll_export->write( 'updated', get_post( $second ) );
+
+		$base = $jekyll_export->dir . '/_drafts/Release';
+		$this->assertSame( 'first', file_get_contents( $base . '.md' ) );
+		$this->assertSame( 'reserved', file_get_contents( $base . '-' . $second . '.md' ) );
+		$this->assertSame( 'updated', file_get_contents( $base . '-' . $second . '-2.md' ) );
+	}
+
+	/**
 	 * Test that a draft with no title and no slug gets a usable filename.
 	 */
 	function test_write_untitled_draft() {
