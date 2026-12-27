@@ -771,7 +771,7 @@ class Jekyll_Export {
 
 		// WordPress formats each page of a post on its own, so a page break also
 		// ends the paragraph before it.
-		$content = str_replace( '<!--nextpage-->', "\n\n", $content );
+		$content = str_replace( array( '<!--nextpage-->', "\r\n", "\r" ), array( "\n\n", "\n", "\n" ), $content );
 
 		// Markdown headings and code spans fit on one line, so hide their newlines
 		// from wpautop(), which would put <br> tags in them.

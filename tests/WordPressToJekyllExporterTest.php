@@ -2040,6 +2040,11 @@ class WordPressToJekyllExporterTest extends WP_UnitTestCase {
 		$content = $this->convert_post_content( "<h2>A long\nheading</h2>\nRun <code>one; \n\ntwo;</code> first.\n\n<pre><code>a\n\nb</code></pre>" );
 
 		$this->assertSame( "## A long heading\n\nRun `one; two;` first.\n\n```\na\n\nb\n```", $content );
+
+		// Posts saved from a browser can have Windows line endings.
+		$content = $this->convert_post_content( "<h2>A long\r\nheading</h2>\r\nRun <code>one; \r\n\r\ntwo;</code> first." );
+
+		$this->assertSame( "## A long heading\n\nRun `one; two;` first.", $content );
 	}
 
 	/**
