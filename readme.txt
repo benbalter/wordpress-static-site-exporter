@@ -4,7 +4,7 @@ Tags: jekyll, hugo, markdown, static site, export
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 4.6.2
+Stable tag: 4.6.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 GitHub Plugin URI: benbalter/wordpress-static-site-exporter
@@ -97,6 +97,16 @@ Yes. Each post is exported in full, including everything after a More tag (the "
 3. Each post is Markdown with YAML front matter: title, date, author, categories, tags, and its original URL.
 
 == Changelog ==
+
+= 4.6.3 =
+
+This release keeps the paragraphs and line breaks in posts written in the classic editor, and stops one draft from overwriting another. Review the notes marked **Export change** before re-exporting a site you've exported before.
+
+* **Export change:** Posts written in the classic editor keep their paragraphs and line breaks. The classic editor stores paragraphs as blank lines, which the export has ignored since 2.4.2, running paragraphs together. If you've exported classic editor posts since then, export them again. Posts made of blocks are unaffected ([#548](https://github.com/benbalter/wordpress-static-site-exporter/pull/548)). Thanks to [@Claniel](https://github.com/Claniel)
+* **Export change:** Updated `league/html-to-markdown` to 5.2.7, which includes several security fixes. It also changes some output: a list item that starts with something like `1986.` is escaped instead of becoming a nested list, words on either side of a line break no longer run together after a link or bold text, and some bold and italic text next to punctuation is kept as HTML so it displays correctly. See the [upstream release notes](https://github.com/thephpleague/html-to-markdown/releases) for the full list ([#543](https://github.com/benbalter/wordpress-static-site-exporter/pull/543))
+* Drafts are no longer lost when their filenames collide. A draft titled "Release 5" could be overwritten by a second draft titled "Release" with the ID 5. The later file now gets a number at the end ([#541](https://github.com/benbalter/wordpress-static-site-exporter/pull/541)). Thanks to [@trailwww-cell](https://github.com/trailwww-cell)
+* Exporting only the category or tag with the slug `0` now works. The filter was ignored, which exported the whole site ([#544](https://github.com/benbalter/wordpress-static-site-exporter/pull/544)). Thanks to [@trailwww-cell](https://github.com/trailwww-cell)
+* Updated `symfony/yaml` to 7.4.27 ([#543](https://github.com/benbalter/wordpress-static-site-exporter/pull/543))
 
 = 4.6.2 =
 
@@ -238,6 +248,10 @@ This release changes what some exports contain. Review the notes marked **Export
 [View Past Releases](https://github.com/benbalter/wordpress-to-jekyll-exporter/releases)
 
 == Upgrade Notice ==
+
+= 4.6.3 =
+
+Posts written in the classic editor keep their paragraphs and line breaks again. Since 2.4.2, the export ran paragraphs together, so re-export if your site has classic editor posts. Some other converted Markdown changes too; see the changelog.
 
 = 4.6.0 =
 
