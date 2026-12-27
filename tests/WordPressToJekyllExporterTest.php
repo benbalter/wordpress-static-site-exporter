@@ -2014,6 +2014,59 @@ class WordPressToJekyllExporterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that classic editor posts, which store blank lines instead of
+	 * paragraph tags, keep their paragraphs and line breaks.
+	 */
+	function test_convert_content_keeps_classic_paragraphs() {
+		$content = $this->convert_post_content( "First <em>paragraph</em>.\n\nSecond paragraph,\nwith a line break.\n\n<h2>Heading</h2>\nLast paragraph." );
+
+		$this->assertSame( "First *paragraph*.\n\nSecond paragraph,  \nwith a line break.\n\n## Heading\n\nLast paragraph.", $content );
+	}
+
+	/**
+	 * Test that a page break in a classic editor post also ends the paragraph.
+	 */
+	function test_convert_content_page_break_ends_classic_paragraph() {
+		$content = $this->convert_post_content( "Page one.\n<!--nextpage-->\nPage two." );
+
+		$this->assertSame( "Page one.\n\nPage two.", $content );
+	}
+
+	/**
+	 * Test that line breaks aren't added inside code and headings, which are
+	 * written on one line in Markdown.
+	 */
+	function test_convert_content_adds_no_line_breaks_to_code_and_headings() {
+		$content = $this->convert_post_content( "<h2>A long\nheading</h2>\nRun <code>one; \n\ntwo;</code> first.\n\n<pre><code>a\n\nb</code></pre>" );
+
+		$this->assertSame( "## A long heading\n\nRun `one; two;` first.\n\n```\na\n\nb\n```", $content );
+	}
+
+	/**
+	 * Test that, as on the site, no paragraphs are added to posts made of blocks.
+	 */
+	function test_convert_content_adds_no_paragraphs_to_blocks() {
+		$content = $this->convert_post_content( "<!-- wp:html -->\n<span>One</span>\n\n<span>Two</span>\n<!-- /wp:html -->" );
+
+		$this->assertStringNotContainsString( "One\n\n", $content );
+	}
+
+	/**
+	 * Test that no paragraphs are added on sites that turned wpautop() off.
+	 */
+	function test_convert_content_respects_removed_wpautop() {
+		remove_filter( 'the_content', 'wpautop' );
+
+		try {
+			$content = $this->convert_post_content( "One line.\n\nAnother line." );
+		} finally {
+			add_filter( 'the_content', 'wpautop' );
+		}
+
+		$this->assertSame( 'One line. Another line.', $content );
+	}
+
+	/**
 	 * Test that every page of a post split with <!--nextpage--> is exported.
 	 */
 	function test_convert_content_includes_all_pages() {

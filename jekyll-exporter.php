@@ -759,7 +759,32 @@ class Jekyll_Export {
 		// Normalize custom More text (<!--more Keep reading-->) to the bare tag
 		// static site generators look for. The Markdown converter keeps it and
 		// drops other comments, including <!--nextpage--> and block delimiters.
-		return (string) preg_replace( '/<!--more(.*?)?-->/', '<!--more-->', $post->post_content );
+		$content = (string) preg_replace( '/<!--more(.*?)?-->/', '<!--more-->', $post->post_content );
+
+		// The classic editor saves paragraphs as blank lines, and WordPress adds
+		// the <p> and <br> tags when it shows the post. Without them the converter
+		// would run the whole post together as one paragraph. As on the site, leave
+		// posts made of blocks alone, and respect sites that turned wpautop() off.
+		if ( has_blocks( $content ) || ! has_filter( 'the_content', 'wpautop' ) ) {
+			return $content;
+		}
+
+		// WordPress formats each page of a post on its own, so a page break also
+		// ends the paragraph before it.
+		$content = str_replace( '<!--nextpage-->', "\n\n", $content );
+
+		// Markdown headings and code spans fit on one line, so hide their newlines
+		// from wpautop(), which would put <br> tags in them.
+		$newline = '<!-- jekyll-export newline -->';
+		$content = preg_replace_callback(
+			'/<(code|h[1-6])\b.*?<\/\1>/is',
+			function ( $matches ) use ( $newline ) {
+				return str_replace( "\n", $newline, $matches[0] );
+			},
+			$content
+		) ?? $content;
+
+		return str_replace( $newline, "\n", wpautop( $content ) );
 	}
 
 	/**
