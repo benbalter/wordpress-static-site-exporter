@@ -213,7 +213,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
 
       # readme.txt is generated from docs/ and committed for WordPress.org.
       # Without this check an edit to docs/ that skips the generator ships a
